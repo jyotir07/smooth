@@ -1932,6 +1932,7 @@ impl App {
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
+                self.st.drafts.insert(Field::Font, TextBox::new(&now.look.font));
             }
             self.look();
             if was.look.glass != now.look.glass {

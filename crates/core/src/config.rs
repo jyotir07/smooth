@@ -157,6 +157,10 @@ pub struct Look {
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    /// How dark the shadow behind the islands of the bar is: 0 (none) – 1.
+    pub bar_shadow: f32,
+    /// The thin line around the islands of the bar.
+    pub bar_outline: bool,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -310,6 +314,8 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
+            bar_shadow: 1.0,
+            bar_outline: true,
             accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
@@ -432,6 +438,7 @@ impl Config {
             }
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        self.look.bar_shadow = if self.look.bar_shadow.is_finite() { self.look.bar_shadow.clamp(0.0, 1.0) } else { 1.0 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
@@ -522,5 +529,18 @@ mod tests {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+    #[test]
+    fn the_bar_keeps_its_look_until_told_otherwise() {
+        let old = Config::parse("[look]\ntheme = \"dark\"\ntint = 0.7\n").look;
+        assert_eq!((old.bar_shadow, old.bar_outline, old.tint), (1.0, true, 0.7));
+        let look = |s: &str| Config::parse(&format!("[look]\n{s}\ntint = 0.7\n")).look;
+        assert_eq!((look("bar_shadow = 7.0").bar_shadow, look("bar_shadow = -1.0").bar_shadow), (1.0, 0.0));
+        assert_eq!((look("bar_shadow = nan").bar_shadow, look("bar_shadow = \"dark\"").bar_shadow), (1.0, 1.0));
+        let bad = look("bar_outline = 3");
+        assert_eq!((bad.bar_outline, bad.tint), (true, 0.7));
+        let mut c = Config::default();
+        (c.look.bar_shadow, c.look.bar_outline) = (0.0, false);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 }

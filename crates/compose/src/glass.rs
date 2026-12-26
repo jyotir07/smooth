@@ -43,6 +43,20 @@ pub struct GlassStyle {
     pub shadow_reach: f32,
 }
 
+/// What sets one piece of glass off from what is behind it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trim {
+    /// 0 (none) – 1.
+    pub shadow: f32,
+    pub rim: bool,
+}
+
+impl Default for Trim {
+    fn default() -> Self {
+        Trim { shadow: 1.0, rim: true }
+    }
+}
+
 impl GlassStyle {
     pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
@@ -201,7 +215,7 @@ impl Glass {
         Ok(x)
     }
 
-    pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
+    pub fn style(&self, s: &GlassStyle, p: &Palette, t: Trim) -> Result<()> {
         let c = &self.gfx.compositor;
         match &s.backdrop {
             Backdrop::Live => {
@@ -253,7 +267,16 @@ impl Glass {
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+        self.rim.SetIsVisible(t.rim)?;
 
+        self.shadow.SetIsVisible(t.shadow > 0.0)?;
+        if t.shadow <= 0.0 {
+            // Nothing is left for the compositor to work out while the glass moves.
+            self.shadow.StopAnimation(h!("Offset"))?;
+            self.shadow.StopAnimation(h!("Size"))?;
+            return self.shadow.SetBrush(None);
+        }
+        self.shadow.SetOpacity(t.shadow)?;
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;

@@ -6,7 +6,7 @@ use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
-use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
+use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape, Trim};
 use smooth_core::color::Color;
 use smooth_core::config::Edge;
 use smooth_core::{rect, Rect};
@@ -772,6 +772,8 @@ pub struct Surface {
     /// The list under the chrome changed since anyone asked: places have new numbers.
     pub swapped: bool,
     pub glass: Glass,
+    /// An island of the bar, also while it is open as a panel.
+    bar: bool,
     pub page: Page,
     old: Vec<(Page, Instant)>,
     /// Where it is or is heading, in units of the interface.
@@ -780,17 +782,26 @@ pub struct Surface {
 
 impl Surface {
     /// `anchor`: the point that stays while the glass grows.
-    pub fn new(cx: &Cx, style: &GlassStyle, overlay: (f32, f32), what: &What, r: Rect, anchor: (f32, f32)) -> Result<Surface> {
+    pub fn new(cx: &Cx, style: &GlassStyle, overlay: (f32, f32), what: &What, r: Rect, anchor: (f32, f32), bar: bool) -> Result<Surface> {
         let glass = Glass::new(cx.gfx, overlay)?;
         if matches!(what, What::Menu(_)) {
             glass.over()?;
         }
-        glass.style(style, &cx.st.pal)?;
+        glass.style(style, &cx.st.pal, Self::trim(cx, bar))?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, bar, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)
+    }
+    /// Only the bar can do without; what floats has to stand out from what it covers.
+    fn trim(cx: &Cx, bar: bool) -> Trim {
+        let look = &cx.st.cfg.look;
+        if bar {
+            Trim { shadow: look.bar_shadow, rim: look.bar_outline }
+        } else {
+            Trim::default()
+        }
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
         Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r.h) * cx.scale }
@@ -846,7 +857,7 @@ impl Surface {
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        self.glass.style(style, &cx.st.pal)?;
+        self.glass.style(style, &cx.st.pal, Self::trim(cx, self.bar))?;
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
         }

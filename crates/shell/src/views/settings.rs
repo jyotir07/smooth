@@ -214,6 +214,16 @@ fn rows(l: &mut List, p: Page) {
             }
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.section(tr("Bar"));
+            if let Some(q) = l.row(tr("Shadow"), tr("Behind the islands of the bar"), 250.0) {
+                let shadow = cfg.look.bar_shadow;
+                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                l.ui.slider(slider, shadow, None, tr("Shadow"), Slide::BarShadow);
+                let value = if shadow > 0.0 { format!("{:.0}%", shadow * 100.0) } else { tr("Off").into() };
+                let color = l.ui.c.text;
+                l.ui.right(&value, rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+            }
+            l.toggle(tr("Outline"), tr("A thin line around each island"), cfg.look.bar_outline, |c| c.look.bar_outline ^= true);
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
@@ -221,6 +231,10 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
             if !st.look.animations {
                 l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
+            }
+            if cfg.look != Look::default() {
+                l.section(tr("Defaults"));
+                l.button(tr("Restore the default appearance"), tr("Everything on this page"), tr("Restore"), Act::Set(Rc::new(|c| c.look = Look::default())));
             }
         }
         Page::Bar => {
